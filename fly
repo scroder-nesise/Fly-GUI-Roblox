@@ -1,0 +1,785 @@
+-- [[OPEN SOURCE]] --
+-- [[SCRIPT BY NIXON]] --
+-- [[VERSION 1.5, GUI REWORK]] --
+------------------------------------------
+-- [[DEFAULT CONFIG]] --
+-- getgenv().rotationSpeed = 1
+-- getgenv().noclipfly = true
+-- getgenv().useV3Method = true
+------------------------------------------
+
+local Players          = game:GetService("Players")
+local RunService       = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService     = game:GetService("TweenService")
+local player           = Players.LocalPlayer
+
+local flySpeed       = 50
+local flyEnabled     = false
+local flying         = false
+local bodyVelocity, bodyGyro, flyConnection, stateChangedConnection, animationConnection, noclipConnection
+local currentKeybind = Enum.KeyCode.F
+local settingKeybind = false
+local lastLookDirection = Vector3.new(0, 0, -1)
+local rotationSpeed  = (getgenv and getgenv().rotationSpeed) or 0.03
+local originalCollisionStates = {}
+local speeds         = 1
+local speaker        = player
+local nowe           = false
+local tpwalking      = false
+
+-- ╔══════════════════════════════════════════╗
+-- ║              THEME                       ║
+-- ╚══════════════════════════════════════════╝
+local T = {
+    bg        = Color3.fromRGB(15,  15,  22),
+    panel     = Color3.fromRGB(22,  22,  32),
+    accent    = Color3.fromRGB(100, 180, 255),
+    accentOff = Color3.fromRGB(255,  70,  70),
+    accentOn  = Color3.fromRGB( 60, 220, 120),
+    btn       = Color3.fromRGB(30,  30,  46),
+    btnHov    = Color3.fromRGB(40,  40,  62),
+    text      = Color3.fromRGB(220, 220, 235),
+    sub       = Color3.fromRGB(130, 130, 158),
+    border    = Color3.fromRGB( 50,  50,  78),
+}
+
+-- ╔══════════════════════════════════════════╗
+-- ║              SCREEN GUI                  ║
+-- ╚══════════════════════════════════════════╝
+local main = Instance.new("ScreenGui")
+main.Name           = "FlyGUI_v15"
+main.ResetOnSpawn   = false
+main.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+main.Parent         = player:WaitForChild("PlayerGui")
+
+-- ── MAIN FRAME ──
+local Frame = Instance.new("Frame")
+Frame.Size             = UDim2.new(0, 220, 0, 155)
+Frame.Position         = UDim2.new(0.5, -110, 0.5, -77)
+Frame.BackgroundColor3 = T.bg
+Frame.BorderSizePixel  = 0
+Frame.Parent           = main
+Instance.new("UICorner", Frame).CornerRadius = UDim.new(0, 12)
+local frameStroke = Instance.new("UIStroke", Frame)
+frameStroke.Color     = T.border
+frameStroke.Thickness = 1.4
+
+-- ── TITLE BAR ──
+local titleBar = Instance.new("Frame")
+titleBar.Size             = UDim2.new(1, 0, 0, 40)
+titleBar.BackgroundColor3 = T.panel
+titleBar.BorderSizePixel  = 0
+titleBar.Parent           = Frame
+Instance.new("UICorner", titleBar).CornerRadius = UDim.new(0, 12)
+
+local tbFix = Instance.new("Frame")
+tbFix.Size             = UDim2.new(1, 0, 0, 12)
+tbFix.Position         = UDim2.new(0, 0, 1, -12)
+tbFix.BackgroundColor3 = T.panel
+tbFix.BorderSizePixel  = 0
+tbFix.Parent           = titleBar
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size               = UDim2.new(1, -80, 1, 0)
+titleLabel.Position           = UDim2.new(0, 12, 0, 0)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text               = "✈  FLY GUI"
+titleLabel.TextColor3         = T.text
+titleLabel.TextSize           = 15
+titleLabel.Font               = Enum.Font.GothamBold
+titleLabel.TextXAlignment     = Enum.TextXAlignment.Left
+titleLabel.Parent             = titleBar
+
+-- ── TITLE BAR BUTTONS ──
+local function makeTitleBtn(text, color, offsetX)
+    local b = Instance.new("TextButton")
+    b.Size             = UDim2.new(0, 26, 0, 26)
+    b.Position         = UDim2.new(1, offsetX, 0.5, -13)
+    b.BackgroundColor3 = color
+    b.Text             = text
+    b.TextColor3       = Color3.new(1, 1, 1)
+    b.TextSize         = 13
+    b.Font             = Enum.Font.GothamBold
+    b.BorderSizePixel  = 0
+    b.Parent           = titleBar
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+    return b
+end
+
+local closebutton = makeTitleBtn("✕", Color3.fromRGB(200, 50, 55), -30)
+local mini        = makeTitleBtn("−", Color3.fromRGB(60, 60, 90),  -65)
+
+-- ── REOPEN BUTTON ──
+local mini2 = Instance.new("TextButton")
+mini2.Size             = UDim2.new(0, 36, 0, 36)
+mini2.Position         = UDim2.new(0, 10, 0.5, -18)
+mini2.BackgroundColor3 = T.panel
+mini2.Text             = "✈"
+mini2.TextSize         = 18
+mini2.Font             = Enum.Font.GothamBold
+mini2.BorderSizePixel  = 0
+mini2.Visible          = false
+mini2.Parent           = main
+Instance.new("UICorner", mini2).CornerRadius = UDim.new(0, 8)
+local mini2S = Instance.new("UIStroke", mini2)
+mini2S.Color = T.border; mini2S.Thickness = 1.4
+
+-- ── CONTENT FRAME ──
+local content = Instance.new("Frame")
+content.Size                  = UDim2.new(1, -16, 1, -50)
+content.Position              = UDim2.new(0, 8, 0, 46)
+content.BackgroundTransparency = 1
+content.Parent                = Frame
+
+-- ── HELPERS ──
+local function mkBtn(text, color, size, pos, parent)
+    local b = Instance.new("TextButton")
+    b.Size             = size
+    b.Position         = pos
+    b.BackgroundColor3 = color
+    b.Text             = text
+    b.TextColor3       = T.text
+    b.TextSize         = 13
+    b.Font             = Enum.Font.GothamBold
+    b.BorderSizePixel  = 0
+    b.Parent           = parent or content
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
+    return b
+end
+
+local function mkLabel(text, pos, size, parent)
+    local l = Instance.new("TextLabel")
+    l.Size             = size or UDim2.new(0, 60, 0, 30)
+    l.Position         = pos
+    l.BackgroundColor3 = T.btn
+    l.Text             = text
+    l.TextColor3       = T.text
+    l.TextSize         = 13
+    l.Font             = Enum.Font.GothamBold
+    l.BorderSizePixel  = 0
+    l.Parent           = parent or content
+    Instance.new("UICorner", l).CornerRadius = UDim.new(0, 7)
+    return l
+end
+
+-- ── ROW 1: ON/OFF ──
+local onof = mkBtn("▶  FLY OFF", T.accentOff, UDim2.new(1, 0, 0, 32), UDim2.new(0, 0, 0, 0))
+onof.TextColor3 = Color3.new(1, 1, 1)
+
+-- ── ROW 2: SPEED ──
+local speedRowY = 40
+local mine  = mkBtn("−", T.btn, UDim2.new(0, 34, 0, 28), UDim2.new(0, 0,   0, speedRowY))
+local speed = mkLabel("50", UDim2.new(0, 40, 0, speedRowY), UDim2.new(0, 120, 0, 28))
+speed.TextColor3 = T.accent
+local plus  = mkBtn("+", T.btn, UDim2.new(0, 34, 0, 28), UDim2.new(0, 166, 0, speedRowY))
+
+local speedLabel = Instance.new("TextLabel")
+speedLabel.Size               = UDim2.new(0, 34, 0, 28)
+speedLabel.Position           = UDim2.new(0, 38, 0, speedRowY)
+speedLabel.BackgroundTransparency = 1
+speedLabel.Text               = "SPD"
+speedLabel.TextColor3         = T.sub
+speedLabel.TextSize           = 11
+speedLabel.Font               = Enum.Font.Gotham
+speedLabel.Parent             = content
+
+-- ── ROW 3: KEYBIND ──
+local kbY = 76
+
+local keybindLabel = mkLabel("F", UDim2.new(0, 0, 0, kbY), UDim2.new(0, 36, 0, 28))
+keybindLabel.TextColor3 = T.accent
+
+local keybindButton      = mkBtn("Set Keybind", T.btn, UDim2.new(0, 112, 0, 28), UDim2.new(0, 42,  0, kbY))
+local resetKeybindButton = mkBtn("Reset",        T.btn, UDim2.new(0,  46, 0, 28), UDim2.new(0, 160, 0, kbY))
+
+-- ── HOVER EFFECTS ──
+local function addHover(btn)
+    btn.MouseEnter:Connect(function()
+        TweenService:Create(btn, TweenInfo.new(0.1), {BackgroundColor3 = T.btnHov}):Play()
+    end)
+    btn.MouseLeave:Connect(function()
+        TweenService:Create(btn, TweenInfo.new(0.1), {BackgroundColor3 = T.btn}):Play()
+    end)
+end
+for _, b in ipairs({mine, plus, keybindButton, resetKeybindButton}) do
+    addHover(b)
+end
+
+-- ── CLICK PULSE ──
+local function pulse(btn)
+    local orig = btn.Size
+    TweenService:Create(btn, TweenInfo.new(0.07), {
+        Size = UDim2.new(orig.X.Scale, orig.X.Offset * 0.93,
+                         orig.Y.Scale, orig.Y.Offset * 0.93)
+    }):Play()
+    task.delay(0.07, function()
+        if btn and btn.Parent then
+            TweenService:Create(btn, TweenInfo.new(0.1), {Size = orig}):Play()
+        end
+    end)
+end
+for _, b in ipairs({mine, plus, keybindButton, resetKeybindButton, onof, closebutton, mini}) do
+    b.MouseButton1Click:Connect(function() pulse(b) end)
+end
+
+-- ── DRAGGABLE ──
+local dragging, dragInput, dragStart, startPos = false, nil, nil, nil
+local function initDrag(input)
+    dragging  = true
+    dragStart = input.Position
+    startPos  = Frame.Position
+    input.Changed:Connect(function()
+        if input.UserInputState == Enum.UserInputState.End then dragging = false end
+    end)
+end
+for _, el in ipairs({titleBar, tbFix, titleLabel}) do
+    el.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            initDrag(input)
+        end
+    end)
+    el.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+end
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and input == dragInput then
+        local d = input.Position - dragStart
+        Frame.Position = UDim2.new(
+            startPos.X.Scale, startPos.X.Offset + d.X,
+            startPos.Y.Scale, startPos.Y.Offset + d.Y
+        )
+    end
+end)
+
+-- ── MINIMIZE / CLOSE ──
+mini.MouseButton1Click:Connect(function()
+    Frame.Visible = false
+    mini2.Visible = true
+end)
+mini2.MouseButton1Click:Connect(function()
+    Frame.Visible = true
+    mini2.Visible = false
+end)
+
+-- ╔══════════════════════════════════════════╗
+-- ║              FLY LOGIC                   ║
+-- ╚══════════════════════════════════════════╝
+
+local function getCharacter()
+    return player.Character or player.CharacterAdded:Wait()
+end
+
+local function getRootPart()
+    local char = getCharacter()
+    return char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Torso")
+end
+
+local function waitForControlModule()
+    local ok, cm = pcall(function()
+        return require(player:WaitForChild("PlayerScripts")
+            :WaitForChild("PlayerModule")
+            :WaitForChild("ControlModule"))
+    end)
+    return ok and cm or nil
+end
+
+local function isMovementAnimation(animationId)
+    if not animationId then return false end
+    for _, id in ipairs({"180436334","180436148","125750702","180435571","180435792"}) do
+        if animationId:find(id) then return true end
+    end
+    return false
+end
+
+local function isCharacterAnchored()
+    local char = getCharacter()
+    local root = getRootPart()
+    if not char or not root then return false end
+    if root.Anchored then return true end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum and hum.Sit then return true end
+    for _, part in ipairs(char:GetChildren()) do
+        if part:IsA("BasePart") and part.Anchored then return true end
+    end
+    for _, joint in ipairs(root:GetJoints()) do
+        if joint:IsA("Motor6D") or joint:IsA("Weld") or joint:IsA("WeldConstraint") then
+            local other = joint.Part0 == root and joint.Part1 or joint.Part0
+            if other and other.Anchored and other.Parent ~= char then return true end
+        end
+    end
+    return false
+end
+
+local function handleAnimations()
+    local char = getCharacter()
+    local hum  = char and char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+    if animationConnection then animationConnection:Disconnect() end
+    animationConnection = hum.AnimationPlayed:Connect(function(track)
+        if flyEnabled and flying and track.Animation then
+            if isMovementAnimation(track.Animation.AnimationId) then track:Stop() end
+        end
+    end)
+end
+
+local function preventSitting()
+    local char = getCharacter()
+    local hum  = char and char:FindFirstChildOfClass("Humanoid")
+    if not hum or not flyEnabled then return end
+    if stateChangedConnection then stateChangedConnection:Disconnect() end
+    stateChangedConnection = hum.StateChanged:Connect(function(_, new)
+        if not flyEnabled then return end
+        if new == Enum.HumanoidStateType.Seated then
+            task.delay(0.1, function()
+                if flyEnabled and hum.Parent then
+                    hum:ChangeState(Enum.HumanoidStateType.Running)
+                end
+            end)
+        end
+    end)
+end
+
+local function storeOriginalCollisions()
+    originalCollisionStates = {}
+    local char = player.Character
+    if char then
+        for _, v in ipairs(char:GetDescendants()) do
+            if v:IsA("BasePart") then
+                originalCollisionStates[v] = v.CanCollide
+            end
+        end
+    end
+end
+
+local function enableNoclip()
+    if noclipConnection then noclipConnection:Disconnect(); noclipConnection = nil end
+    if not getgenv().noclipfly then return end
+    storeOriginalCollisions()
+    noclipConnection = RunService.Stepped:Connect(function()
+        if not flyEnabled or not flying then return end
+        local char = player.Character
+        if char then
+            for _, v in ipairs(char:GetDescendants()) do
+                if v:IsA("BasePart") and v.CanCollide then v.CanCollide = false end
+            end
+        end
+    end)
+end
+
+local function disableNoclip()
+    if noclipConnection then noclipConnection:Disconnect(); noclipConnection = nil end
+    local char = player.Character
+    if char then
+        for _, v in ipairs(char:GetDescendants()) do
+            if v:IsA("BasePart") then
+                if originalCollisionStates[v] ~= nil then
+                    v.CanCollide = originalCollisionStates[v]
+                else
+                    local n = v.Name
+                    v.CanCollide = not (n == "Head" or n == "HumanoidRootPart" or
+                                        n == "Torso" or n == "UpperTorso" or n == "LowerTorso")
+                end
+            end
+        end
+    end
+    task.wait(0.1)
+    if char then
+        local hum  = char:FindFirstChildOfClass("Humanoid")
+        local root = char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Torso")
+        if hum and root then
+            hum:ChangeState(Enum.HumanoidStateType.Physics)
+            task.wait(0.05)
+            hum:ChangeState(Enum.HumanoidStateType.Running)
+        end
+    end
+    originalCollisionStates = {}
+end
+
+function startFlyV4()
+    local char = getCharacter()
+    local root = getRootPart()
+    if not char or not root or not flyEnabled then return end
+    flying = true
+
+    if bodyVelocity then bodyVelocity:Destroy() end
+    if bodyGyro     then bodyGyro:Destroy()     end
+
+    bodyVelocity           = Instance.new("BodyVelocity")
+    bodyVelocity.Velocity  = Vector3.zero
+    bodyVelocity.MaxForce  = Vector3.new(9e9, 9e9, 9e9)
+    bodyVelocity.Parent    = root
+
+    bodyGyro           = Instance.new("BodyGyro")
+    bodyGyro.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+    bodyGyro.P         = 1e4
+    bodyGyro.CFrame    = root.CFrame
+    bodyGyro.Parent    = root
+
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        for _, track in ipairs(hum:GetPlayingAnimationTracks()) do
+            if track.Animation and isMovementAnimation(track.Animation.AnimationId) then
+                track:Stop()
+            end
+        end
+        task.wait(0.1)
+        hum.PlatformStand = true
+        preventSitting()
+        handleAnimations()
+    end
+
+    local controlModule = waitForControlModule()
+    local camera = workspace.CurrentCamera
+    lastLookDirection = camera.CFrame.LookVector
+
+    if flyConnection then flyConnection:Disconnect() end
+    flyConnection = RunService.Heartbeat:Connect(function()
+        if not flyEnabled or not flying or not root or not root.Parent then return end
+        local hum2 = char:FindFirstChildOfClass("Humanoid")
+        if hum2 and not hum2.PlatformStand then hum2.PlatformStand = true end
+
+        local moveVec = Vector3.zero
+        if controlModule then moveVec = controlModule:GetMoveVector() end
+
+        local targetVelocity = Vector3.zero
+        if moveVec.Magnitude > 0 then
+            local dir = camera.CFrame:VectorToWorldSpace(moveVec)
+            targetVelocity = dir.Unit * flySpeed
+        end
+
+        if bodyVelocity then
+            bodyVelocity.Velocity = bodyVelocity.Velocity:Lerp(targetVelocity, 0.25)
+        end
+
+        if flyEnabled and flying and bodyGyro and not isCharacterAnchored() then
+            local cur = camera.CFrame.LookVector
+            lastLookDirection = lastLookDirection:Lerp(cur, rotationSpeed)
+            bodyGyro.CFrame = CFrame.lookAt(root.Position, root.Position + lastLookDirection)
+        end
+
+        if targetVelocity.Magnitude == 0 then
+            if bodyVelocity then bodyVelocity.Velocity = Vector3.zero end
+            root.AssemblyLinearVelocity = Vector3.zero
+        end
+    end)
+    enableNoclip()
+end
+
+function startFlyV3()
+    if not flyEnabled then return end
+    flying = true
+    local chr = player.Character
+    local hum = chr and chr:FindFirstChildOfClass("Humanoid")
+
+    if nowe == true then
+        nowe = false
+        if hum then
+            for _, state in ipairs(Enum.HumanoidStateType:GetEnumItems()) do
+                pcall(function() hum:SetStateEnabled(state, true) end)
+            end
+            hum:ChangeState(Enum.HumanoidStateType.RunningNoPhysics)
+        end
+    else
+        nowe = true
+        for _ = 1, speeds do
+            task.spawn(function()
+                local hb = RunService.Heartbeat
+                tpwalking = true
+                local c2 = player.Character
+                local h2 = c2 and c2:FindFirstChildOfClass("Humanoid")
+                while tpwalking and c2 and h2 and h2.Parent do
+                    hb:Wait()
+                    if h2.MoveDirection.Magnitude > 0 then
+                        c2:TranslateBy(h2.MoveDirection)
+                    end
+                end
+            end)
+        end
+
+        if chr then
+            chr.Animate.Disabled = true
+            local h2 = chr:FindFirstChildOfClass("Humanoid") or chr:FindFirstChildOfClass("AnimationController")
+            if h2 then
+                for _, track in ipairs(h2:GetPlayingAnimationTracks()) do
+                    track:AdjustSpeed(0)
+                end
+            end
+            if hum then
+                for _, state in ipairs(Enum.HumanoidStateType:GetEnumItems()) do
+                    pcall(function() hum:SetStateEnabled(state, false) end)
+                end
+                hum:ChangeState(Enum.HumanoidStateType.Swimming)
+            end
+        end
+    end
+
+    local rigType = hum and hum.RigType
+    local torso = (rigType == Enum.HumanoidRigType.R6)
+        and chr:FindFirstChild("Torso")
+        or  chr:FindFirstChild("UpperTorso")
+    if not torso then return end
+
+    local bg = Instance.new("BodyGyro", torso)
+    bg.P = 9e4; bg.maxTorque = Vector3.new(9e9, 9e9, 9e9); bg.cframe = torso.CFrame
+
+    local bv = Instance.new("BodyVelocity", torso)
+    bv.velocity = Vector3.new(0, 0.1, 0); bv.maxForce = Vector3.new(9e9, 9e9, 9e9)
+
+    if nowe and hum then hum.PlatformStand = true end
+
+    local ctrl     = {f=0, b=0, l=0, r=0}
+    local lastctrl = {f=0, b=0, l=0, r=0}
+    local maxspeed = 50
+    local speed_v3 = 0
+
+    task.spawn(function()
+        while nowe or (player.Character
+            and player.Character:FindFirstChildOfClass("Humanoid")
+            and player.Character.Humanoid.Health == 0) do
+            task.wait()
+
+            if ctrl.l+ctrl.r ~= 0 or ctrl.f+ctrl.b ~= 0 then
+                speed_v3 = math.min(speed_v3 + 0.5 + speed_v3/maxspeed, maxspeed)
+            elseif speed_v3 ~= 0 then
+                speed_v3 = math.max(speed_v3 - 1, 0)
+            end
+
+            local cam = workspace.CurrentCamera.CoordinateFrame
+            if (ctrl.l+ctrl.r) ~= 0 or (ctrl.f+ctrl.b) ~= 0 then
+                bv.velocity = ((cam.lookVector*(ctrl.f+ctrl.b)) +
+                    ((cam*CFrame.new(ctrl.l+ctrl.r,(ctrl.f+ctrl.b)*.2,0).p) - cam.p)) * speed_v3
+                lastctrl = {f=ctrl.f, b=ctrl.b, l=ctrl.l, r=ctrl.r}
+            elseif speed_v3 ~= 0 then
+                bv.velocity = ((cam.lookVector*(lastctrl.f+lastctrl.b)) +
+                    ((cam*CFrame.new(lastctrl.l+lastctrl.r,(lastctrl.f+lastctrl.b)*.2,0).p) - cam.p)) * speed_v3
+            else
+                bv.velocity = Vector3.zero
+            end
+
+            bg.cframe = cam * CFrame.Angles(-math.rad((ctrl.f+ctrl.b)*50*speed_v3/maxspeed), 0, 0)
+        end
+
+        ctrl={f=0,b=0,l=0,r=0}; lastctrl={f=0,b=0,l=0,r=0}; speed_v3=0
+        bg:Destroy(); bv:Destroy()
+        if hum and hum.Parent then hum.PlatformStand = false end
+        if chr then chr.Animate.Disabled = false end
+        tpwalking = false
+    end)
+
+    enableNoclip()
+end
+
+function startFly()
+    if getgenv().useV3Method then startFlyV3() else startFlyV4() end
+end
+
+function stopFly()
+    flying = false; nowe = false; tpwalking = false
+    if flyConnection          then flyConnection:Disconnect();          flyConnection          = nil end
+    if bodyVelocity           then bodyVelocity:Destroy();             bodyVelocity           = nil end
+    if bodyGyro               then bodyGyro:Destroy();                 bodyGyro               = nil end
+    if stateChangedConnection then stateChangedConnection:Disconnect(); stateChangedConnection = nil end
+    if animationConnection    then animationConnection:Disconnect();    animationConnection    = nil end
+    disableNoclip()
+
+    local char = getCharacter()
+    local hum  = char and char:FindFirstChildOfClass("Humanoid")
+    local root = getRootPart()
+    if hum and root then
+        root.AssemblyAngularVelocity = Vector3.zero
+        root.AssemblyLinearVelocity  = Vector3.zero
+        hum.PlatformStand = false
+        for _, state in ipairs(Enum.HumanoidStateType:GetEnumItems()) do
+            pcall(function() hum:SetStateEnabled(state, true) end)
+        end
+        task.wait(0.1)
+        hum:ChangeState(Enum.HumanoidStateType.Running)
+        char.Animate.Disabled = false
+    end
+end
+
+-- ╔══════════════════════════════════════════╗
+-- ║          GUI CALLBACKS                   ║
+-- ╚══════════════════════════════════════════╝
+
+local function updateSpeedLabel()
+    speed.Text = getgenv().useV3Method and tostring(speeds) or tostring(flySpeed)
+end
+
+local function setFlyState(enabled)
+    flyEnabled = enabled
+    if enabled then
+        onof.Text             = "■  FLY ON"
+        onof.BackgroundColor3 = T.accentOn
+        frameStroke.Color     = T.accentOn
+        startFly()
+    else
+        onof.Text             = "▶  FLY OFF"
+        onof.BackgroundColor3 = T.accentOff
+        frameStroke.Color     = T.border
+        stopFly()
+    end
+end
+
+local function toggleFly() setFlyState(not flyEnabled) end
+
+local function keyName(kc)
+    return tostring(kc):gsub("Enum%.KeyCode%.", "")
+end
+local function refreshKeybindUI()
+    keybindLabel.Text       = keyName(currentKeybind)
+    keybindLabel.TextColor3 = T.accent
+end
+
+UserInputService.InputBegan:Connect(function(input, gp)
+    if gp then return end
+    if settingKeybind then
+        if input.KeyCode ~= Enum.KeyCode.Unknown then
+            currentKeybind = input.KeyCode
+            refreshKeybindUI()
+            settingKeybind             = false
+            keybindButton.Text         = "Set Keybind"
+            keybindButton.BackgroundColor3 = T.btn
+        end
+        return
+    end
+    if input.KeyCode == currentKeybind then toggleFly() end
+end)
+
+onof.MouseButton1Click:Connect(toggleFly)
+
+keybindButton.MouseButton1Click:Connect(function()
+    settingKeybind = not settingKeybind
+    if settingKeybind then
+        keybindButton.Text             = "Press a key…"
+        keybindButton.BackgroundColor3 = Color3.fromRGB(240, 185, 55)
+        keybindLabel.TextColor3        = Color3.fromRGB(240, 185, 55)
+    else
+        keybindButton.Text             = "Set Keybind"
+        keybindButton.BackgroundColor3 = T.btn
+        refreshKeybindUI()
+    end
+end)
+
+resetKeybindButton.MouseButton1Click:Connect(function()
+    currentKeybind                 = Enum.KeyCode.F
+    settingKeybind                 = false
+    keybindButton.Text             = "Set Keybind"
+    keybindButton.BackgroundColor3 = T.btn
+    refreshKeybindUI()
+end)
+
+plus.MouseButton1Click:Connect(function()
+    if getgenv().useV3Method then
+        speeds += 1
+        if nowe then
+            tpwalking = false
+            for _ = 1, speeds do
+                task.spawn(function()
+                    local hb = RunService.Heartbeat
+                    tpwalking = true
+                    local c2 = player.Character
+                    local h2 = c2 and c2:FindFirstChildOfClass("Humanoid")
+                    while tpwalking and c2 and h2 and h2.Parent do
+                        hb:Wait()
+                        if h2.MoveDirection.Magnitude > 0 then c2:TranslateBy(h2.MoveDirection) end
+                    end
+                end)
+            end
+        end
+    else
+        flySpeed = math.min(flySpeed + 50, 1000)
+    end
+    updateSpeedLabel()
+end)
+
+mine.MouseButton1Click:Connect(function()
+    if getgenv().useV3Method then
+        if speeds <= 1 then
+            speed.Text = "min!"
+            task.delay(1, updateSpeedLabel)
+            return
+        end
+        speeds -= 1
+        if nowe then
+            tpwalking = false
+            for _ = 1, speeds do
+                task.spawn(function()
+                    local hb = RunService.Heartbeat
+                    tpwalking = true
+                    local c2 = player.Character
+                    local h2 = c2 and c2:FindFirstChildOfClass("Humanoid")
+                    while tpwalking and c2 and h2 and h2.Parent do
+                        hb:Wait()
+                        if h2.MoveDirection.Magnitude > 0 then c2:TranslateBy(h2.MoveDirection) end
+                    end
+                end)
+            end
+        end
+    else
+        flySpeed = math.max(flySpeed - 50, 50)
+    end
+    updateSpeedLabel()
+end)
+
+-- ── CLEANUP ──
+local function cleanup()
+    flyEnabled = false; flying = false; nowe = false; tpwalking = false
+    if flyConnection          then flyConnection:Disconnect()          end
+    if stateChangedConnection then stateChangedConnection:Disconnect() end
+    if animationConnection    then animationConnection:Disconnect()    end
+    if bodyVelocity           then bodyVelocity:Destroy()              end
+    if bodyGyro               then bodyGyro:Destroy()                  end
+    disableNoclip()
+    local char = player.Character
+    if char then
+        local hum  = char:FindFirstChildOfClass("Humanoid")
+        local root = char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Torso")
+        if hum and root then
+            root.AssemblyAngularVelocity = Vector3.zero
+            root.AssemblyLinearVelocity  = Vector3.zero
+            hum.PlatformStand = false
+            task.wait()
+            hum:ChangeState(Enum.HumanoidStateType.Running)
+            char.Animate.Disabled = false
+        end
+    end
+end
+
+closebutton.MouseButton1Click:Connect(function()
+    cleanup()
+    main:Destroy()
+end)
+
+player.CharacterRemoving:Connect(function()
+    flying = false; nowe = false; tpwalking = false
+    if flyConnection          then flyConnection:Disconnect();          flyConnection          = nil end
+    if bodyVelocity           then bodyVelocity:Destroy();             bodyVelocity           = nil end
+    if bodyGyro               then bodyGyro:Destroy();                 bodyGyro               = nil end
+    if stateChangedConnection then stateChangedConnection:Disconnect(); stateChangedConnection = nil end
+    if animationConnection    then animationConnection:Disconnect();    animationConnection    = nil end
+    disableNoclip()
+end)
+
+player.CharacterAdded:Connect(function(char)
+    if flyEnabled then task.wait(1); startFly() end
+    task.wait(0.7)
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum then hum.PlatformStand = false; char.Animate.Disabled = false end
+end)
+
+-- ── INIT ──
+updateSpeedLabel()
+refreshKeybindUI()
+
+game:GetService("StarterGui"):SetCore("SendNotification", {
+    Title    = "FLY GUI v1.5";
+    Text     = "Method: " .. (getgenv().useV3Method and "V3" or "V4") .. " | Keybind: " .. keyName(currentKeybind);
+    Duration = 5;
+})
